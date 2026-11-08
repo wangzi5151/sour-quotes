@@ -117,7 +117,30 @@
         </div>
         <div class="setting-row">
           <label>📝 添加语录</label>
-          <button class="checkin-btn" id="btnAddQuote" style="font-size:12px;padding:8px 14px;">添加</button>
+          <button class="checkin-btn" id="btnAddQuote" style="font-size:12px;padding:8px 14px;">管理</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 自定义语录弹窗 -->
+    <div class="modal-mask" id="customQuoteModal">
+      <div class="modal">
+        <h3>📝 我的毒鸡汤</h3>
+        <div class="custom-form">
+          <textarea id="customQuoteText" class="custom-input" rows="3" maxlength="80" placeholder="写下你的毒鸡汤…"></textarea>
+          <div class="custom-row">
+            <label for="customQuoteCat">分类</label>
+            <select id="customQuoteCat" class="custom-input"></select>
+          </div>
+          <div class="custom-row">
+            <label for="customQuoteTag">标签</label>
+            <input id="customQuoteTag" class="custom-input" maxlength="6" placeholder="自定义" />
+          </div>
+          <button class="btn btn-primary" id="btnSaveCustomQuote" type="button">添加语录</button>
+        </div>
+        <div id="customQuoteList" class="custom-quote-list"></div>
+        <div class="custom-close">
+          <button class="checkin-btn" id="btnCloseCustomQuote" type="button">关闭</button>
         </div>
       </div>
     </div>

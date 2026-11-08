@@ -11,10 +11,27 @@ import {
   requestNotificationPermission,
   scheduleDailyNotification,
   cancelDailyNotification,
+  listenNotificationEvents,
   speakText,
   stopSpeaking
 } from './native.js'
 import { cardToBlob, saveBlob } from './card.js'
+import {
+  todayStr,
+  calcStreak,
+  isFavorite,
+  toggleFavorite,
+  mergeQuotes,
+  createCustomQuote,
+  removeCustomQuote,
+  removeFavoriteByText
+} from './logic.js'
+import {
+  parseTime,
+  buildNotificationPlan,
+  describeSchedule,
+  NOTIFICATION_WINDOW
+} from './scheduler.js'
 
 const $ = (sel) => document.querySelector(sel)
 
@@ -28,6 +45,7 @@ const state = {
   notifyEnabled: localStorage.getItem('sour_notify') === '1',
   notifyTime: localStorage.getItem('sour_notify_time') || '08:00',
   checkins: loadCheckins(),
+  customQuotes: loadCustomQuotes(),
   isSpeaking: false
 }
 
@@ -42,14 +60,19 @@ function loadCheckins() {
 }
 function saveCheckins() { localStorage.setItem('sour_checkins', JSON.stringify(state.checkins)) }
 
-function todayStr(d = new Date()) {
-  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${dd}`
+function loadCustomQuotes() {
+  try {
+    const list = JSON.parse(localStorage.getItem('sour_custom_quotes') || '[]')
+    return Array.isArray(list) ? list.filter((q) => q && typeof q.text === 'string' && q.text.trim()) : []
+  } catch {
+    return []
+  }
 }
+function saveCustomQuotes() { localStorage.setItem('sour_custom_quotes', JSON.stringify(state.customQuotes)) }
 
 // ---------- 工具 ----------
 function pool() {
-  return state.cat === 'all' ? QUOTES : QUOTES.filter((q) => q.cat === state.cat)
+  return mergeQuotes(QUOTES, state.customQuotes, state.cat)
 }
 
 function shuffle(arr, seed) {
@@ -156,16 +179,16 @@ function showPrev() {
 }
 
 // ---------- 收藏 ----------
-function isFav(quote) { return state.favs.some((f) => f.text === quote.text) }
+function isFav(quote) { return isFavorite(state.favs, quote) }
 
 function toggleFav() {
   if (!state.current) return
-  if (isFav(state.current)) {
-    state.favs = state.favs.filter((f) => f.text !== state.current.text)
+  const wasFav = isFav(state.current)
+  state.favs = toggleFavorite(state.favs, state.current)
+  if (wasFav) {
     toast('已取消收藏')
     hapticFail()
   } else {
-    state.favs.push(state.current)
     toast('已收藏 💖')
     hapticSuccess()
   }
@@ -270,17 +293,6 @@ function renderCheckin() {
   }
 }
 
-function calcStreak(checkins) {
-  let streak = 0
-  const d = new Date()
-  if (!checkins.includes(todayStr(d))) d.setDate(d.getDate() - 1)
-  while (checkins.includes(todayStr(d))) {
-    streak++
-    d.setDate(d.getDate() - 1)
-  }
-  return streak
-}
-
 function doCheckin() {
   const ds = todayStr()
   if (state.checkins.includes(ds)) {
@@ -309,6 +321,7 @@ function renderCats() {
       renderCats()
       hapticTap()
       showDaily()
+      if (state.notifyEnabled) refreshNotificationSchedule()
     })
     wrap.appendChild(el)
   })
@@ -369,15 +382,95 @@ async function exportFavs() {
 }
 
 // ---------- 自定义语录 ----------
+function renderCustomQuoteForm() {
+  const select = $('#customQuoteCat')
+  if (!select || select.options.length > 0) return
+  CATEGORIES.filter((c) => c.id !== 'all').forEach((c) => {
+    const option = document.createElement('option')
+    option.value = c.id
+    option.textContent = `${c.emoji} ${c.name}`
+    select.appendChild(option)
+  })
+}
+
+function renderCustomQuotes() {
+  renderCustomQuoteForm()
+  const wrap = $('#customQuoteList')
+  if (!wrap) return
+  if (state.customQuotes.length === 0) {
+    wrap.innerHTML = '<p class="custom-empty">还没有自定义语录，写一句试试？</p>'
+    return
+  }
+  wrap.innerHTML = ''
+  state.customQuotes.forEach((quote) => {
+    const cat = CATEGORIES.find((c) => c.id === quote.cat) || CATEGORIES[0]
+    const item = document.createElement('div')
+    item.className = 'custom-item'
+    item.innerHTML = `<span class="custom-emoji">${cat.emoji}</span>
+      <span class="custom-text"></span>
+      <button class="fav-del" type="button" title="删除">🗑️</button>`
+    item.querySelector('.custom-text').textContent = quote.text
+    item.querySelector('.fav-del').addEventListener('click', () => deleteCustomQuote(quote))
+    wrap.appendChild(item)
+  })
+}
+
 function addCustomQuote() {
-  toast('请先编辑 src/data/quotes.js 加入语录')
+  renderCustomQuotes()
+  showModal('#customQuoteModal')
+}
+
+function submitCustomQuote() {
+  try {
+    const quote = createCustomQuote(
+      {
+        text: $('#customQuoteText').value,
+        cat: $('#customQuoteCat').value,
+        tag: $('#customQuoteTag').value
+      },
+      [...QUOTES, ...state.customQuotes]
+    )
+    state.customQuotes.push(quote)
+    saveCustomQuotes()
+    $('#customQuoteText').value = ''
+    $('#customQuoteTag').value = ''
+    renderCustomQuotes()
+    renderAbout()
+    hideModal('#customQuoteModal')
+    renderCard(quote)
+    switchTab('quote')
+    if (state.notifyEnabled) refreshNotificationSchedule()
+    toast('已添加自定义语录 ✍️')
+    hapticSuccess()
+  } catch (error) {
+    toast(error.code === 'duplicate' ? '这条语录已存在' : '请输入语录内容')
+    hapticFail()
+  }
+}
+
+function deleteCustomQuote(quote) {
+  state.customQuotes = removeCustomQuote(state.customQuotes, quote.id)
+  saveCustomQuotes()
+  const hadFav = isFavorite(state.favs, quote)
+  state.favs = removeFavoriteByText(state.favs, quote.text)
+  if (hadFav) {
+    saveFavs()
+    renderFavorites()
+  }
+  renderCustomQuotes()
+  renderAbout()
+  if (state.current && state.current.text === quote.text) showDaily()
+  if (state.notifyEnabled) refreshNotificationSchedule()
+  toast('已删除自定义语录')
+  hapticTap()
 }
 
 // ---------- 关于 ----------
 function renderAbout() {
   const page = $('#tabAbout')
-  const q1 = getDailyQuote(QUOTES, new Date()).quote
-  const total = QUOTES.length
+  const allQuotes = mergeQuotes(QUOTES, state.customQuotes)
+  const q1 = getDailyQuote(allQuotes, new Date()).quote
+  const total = allQuotes.length
   page.innerHTML = `<div class="about-box">
     <h3>🍋 每日毒鸡汤</h3>
     <p>「今天也要笑着活下去」的电子良药。每天一句扎心语录，专治各种想不开、睡不着、过度自信。</p>
@@ -386,12 +479,13 @@ function renderAbout() {
        · 再来一碗：随机抽取，喝到吐为止<br>
        · 收藏：把扎心的句子留住<br>
        · 卡片：一键生成精美分享卡片图<br>
-       · 朗读：把毒鸡汤读给你听（需要系统 TTS）</p>
+       · 朗读：把毒鸡汤读给你听（需要系统 TTS）<br>
+       · 自定义：在设置里写下自己的毒鸡汤，可随时删除</p>
     <h3>📊 数据</h3>
     <div class="about-stats">
       <div class="stat"><b>${total}</b><span>条语录</span></div>
       <div class="stat"><b>${CATEGORIES.length - 1}</b><span>个分类</span></div>
-      <div class="stat"><b>4</b><span>套主题</span></div>
+      <div class="stat"><b>${THEMES.length}</b><span>套主题</span></div>
     </div>
     <p style="margin-top:14px;font-size:12px">💡 今日彩蛋：「${q1.text}」<br>
     <br>Made with 🍋 · 开源项目 · 无广告 · 无追踪</p>
@@ -444,6 +538,32 @@ function renderSettings() {
   $('#setNotifyTime').value = state.notifyTime
 }
 
+let notifyRefreshPromise = null
+
+async function applyNotificationSchedule() {
+  const { hour, minute } = parseTime(state.notifyTime)
+  const plan = buildNotificationPlan(pool(), state.notifyTime, NOTIFICATION_WINDOW, new Date())
+  if (plan.length === 0) return false
+  await cancelDailyNotification()
+  let ok = true
+  for (const item of plan) {
+    const scheduled = await scheduleDailyNotification(item.quote, hour, minute, item.at, item.id)
+    if (!scheduled) ok = false
+  }
+  return ok
+}
+
+async function refreshNotificationSchedule() {
+  if (!state.notifyEnabled) return false
+  if (notifyRefreshPromise) return notifyRefreshPromise
+  notifyRefreshPromise = applyNotificationSchedule()
+  try {
+    return await notifyRefreshPromise
+  } finally {
+    notifyRefreshPromise = null
+  }
+}
+
 async function toggleNotify() {
   const enable = $('#setNotify').checked
   if (enable) {
@@ -453,15 +573,16 @@ async function toggleNotify() {
       toast('通知权限被拒绝 🔕')
       return
     }
-    const ok = await scheduleDailyNotification(state.dailyQuote || QUOTES[0])
+    state.notifyTime = $('#setNotifyTime').value || '08:00'
+    state.notifyEnabled = true
+    const ok = await refreshNotificationSchedule()
     if (ok) {
-      state.notifyEnabled = true
-      state.notifyTime = $('#setNotifyTime').value || '08:00'
       localStorage.setItem('sour_notify', '1')
       localStorage.setItem('sour_notify_time', state.notifyTime)
-      toast('每日提醒已开启 🔔')
+      toast(`每日提醒已开启（${describeSchedule(state.notifyTime)}）🔔`)
       hapticSuccess()
     } else {
+      state.notifyEnabled = false
       $('#setNotify').checked = false
       toast('当前环境不支持本地通知')
     }
@@ -471,6 +592,14 @@ async function toggleNotify() {
     localStorage.setItem('sour_notify', '0')
     toast('每日提醒已关闭')
   }
+}
+
+async function changeNotifyTime() {
+  state.notifyTime = $('#setNotifyTime').value || '08:00'
+  localStorage.setItem('sour_notify_time', state.notifyTime)
+  if (!state.notifyEnabled) return
+  const ok = await refreshNotificationSchedule()
+  toast(ok ? `提醒时间已更新为 ${state.notifyTime} 🔔` : '时间已保存，当前环境暂不支持通知')
 }
 
 // ---------- Modal ----------
@@ -530,8 +659,14 @@ function init() {
   })
 
   $('#setNotify').addEventListener('change', toggleNotify)
+  $('#setNotifyTime').addEventListener('change', changeNotifyTime)
   $('#btnExport').addEventListener('click', exportFavs)
-  $('#btnAddQuote').addEventListener('click', addCustomQuote)
+  $('#btnAddQuote').addEventListener('click', () => {
+    hideModal('#settingsModal')
+    addCustomQuote()
+  })
+  $('#btnSaveCustomQuote').addEventListener('click', submitCustomQuote)
+  $('#btnCloseCustomQuote').addEventListener('click', () => hideModal('#customQuoteModal'))
 
   document.querySelectorAll('.modal-mask').forEach((m) => {
     m.addEventListener('click', (e) => {
@@ -567,6 +702,14 @@ function init() {
     }
     touchX = null
   }, { passive: true })
+
+  if (state.notifyEnabled) refreshNotificationSchedule()
+  listenNotificationEvents(() => {
+    if (state.notifyEnabled) refreshNotificationSchedule()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.notifyEnabled) refreshNotificationSchedule()
+  })
 }
 
 init()

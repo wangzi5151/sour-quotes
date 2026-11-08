@@ -3,7 +3,7 @@
 > 每天一句扎心语录，笑着活下去。
 > 反鸡汤、丧中带梗，专治各种想不开、睡不着、过度自信。
 
-![version](https://img.shields.io/badge/version-1.1.0-ff6b81)
+![version](https://img.shields.io/badge/version-1.2.0-ff6b81)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![platform](https://img.shields.io/badge/platform-Android%20%7C%20PWA-60a5fa)
 
@@ -23,7 +23,9 @@
 | 🎲 再来一碗 | 从当前分类随机抽取，喝到吐为止 |
 | 🖼️ 分享卡片图 | 一键生成 1080×1440 精美卡片，保存/分享朋友圈 |
 | 🔥 每日打卡 | 连续打卡记录 + 7 天日历视图 |
-| 🔔 每日提醒 | 本地通知定时提醒（原生支持） |
+| 🔔 每日提醒 | 本地通知定时提醒，按设置的时间推送（原生支持） |
+| ⏰ 自定义提醒时间 | 修改时间后立即重排，30 天滚动窗口内每天换一条语录 |
+| ✍️ 自定义语录 | 添加 / 删除自己的毒鸡汤，LocalStorage 持久化并合并进语录池 |
 | 🔊 语音朗读 | TTS 朗读语录（Web / 原生均支持） |
 | 🗂️ 六大分类 | 生活 / 爱情 / 工作 / 梦想 / 社交 / 金钱 |
 | 💖 收藏夹 | 扎心的句子一键收藏，随时回顾 |
@@ -31,13 +33,13 @@
 | 📋 一键复制 | 复制到剪贴板，发朋友圈 / 群聊 |
 | 🚀 原生分享 | 调起系统分享面板（Capacitor Share） |
 | ⏮️ 上一条 | 回溯刚才的句子，支持左右滑动切换 |
-| 🎨 多主题 | 5 套配色（暗黑 / 午夜 / 日落 / 森林 / 明亮） |
+| 🎨 多主题 | 9 套配色（暗黑 / 午夜 / 日落 / 森林 / 海洋 / 樱花 / 糖果 / 熔岩 / 明亮） |
 | 🌀 原生触感 | 轻触 / 成功 / 失败振动反馈（Capacitor Haptics） |
 | 📴 离线可用 | 全部语录内置，无网络也能用 |
 
 ## 📚 语录库
 
-内置 **370+ 条原创毒鸡汤**，带情绪标签（扎心 / 真相 / 哲理 / 单身 / 金钱 / 安慰），
+内置 **374 条原创毒鸡汤**，带情绪标签（扎心 / 真相 / 哲理 / 单身 / 金钱 / 安慰），
 每条按「⚡ 文本 + 🏷️ 标签」结构存储，方便社区扩展。
 
 ## 🛠️ 技术栈
@@ -85,6 +87,17 @@ cd android && ./gradlew assembleDebug
 android.aapt2FromMavenOverride=/data/data/com.termux/files/usr/bin/aapt2
 ```
 
+## ✅ 测试与构建
+
+零依赖 Node 测试覆盖日期、连续打卡、收藏、自定义语录合并、通知时间与滚动排期：
+
+```bash
+npm test      # node --test
+npm run build # Vite 生产构建
+```
+
+GitHub Actions 会在 push / pull request 时自动执行测试与构建。
+
 ## 📂 项目结构
 
 ```
@@ -96,19 +109,23 @@ sour-quotes/
 │   ├── icons/               # 应用图标（SVG / PNG）
 │   └── manifest.webmanifest # PWA 清单
 ├── src/
-│   ├── css/style.css        # 暗色主题样式（5 套主题变量）
-│   ├── data/quotes.js       # 毒鸡汤语录库（370+ 条，可扩展）
+│   ├── css/style.css        # 暗色主题样式（9 套主题变量）
+│   ├── data/quotes.js       # 毒鸡汤语录库（374 条，可扩展）
 │   └── js/
-│       ├── main.js          # 应用逻辑（打卡/收藏/主题/朗读）
+│       ├── main.js          # 应用逻辑（打卡/收藏/自定义语录/通知）
 │       ├── native.js        # Capacitor 原生能力封装（含 Web 降级）
+│       ├── logic.js         # 日期/打卡/收藏/语录合并等纯函数
+│       ├── scheduler.js     # 通知时间解析与滚动排期
 │       └── card.js          # 分享卡片图生成（Canvas）
+├── tests/                   # Node 零依赖单元测试
+├── .github/workflows/       # GitHub Actions（测试 + 构建）
 ├── index.html
 ├── vite.config.js
 ├── capacitor.config.json
 ├── package.json
 ├── LICENSE                 # MIT 许可证
 ├── docs/                   # CHANGELOG / 贡献指南
-└── SourQuotes.v1.1.0.apk   # 发行版 APK
+└── SourQuotes.v1.2.0.apk   # 发行版 APK
 ```
 
 ## 🤝 贡献

@@ -927,6 +927,65 @@ body {
   font-size: 13px;
 }
 
+/* ===== 自定义语录 ===== */
+.custom-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.custom-input {
+  width: 100%;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.2s;
+}
+.custom-input:focus { border-color: var(--accent); }
+.custom-input::placeholder { color: var(--text-dim); }
+.custom-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.custom-row .custom-input { flex: 1; }
+.custom-row select.custom-input { padding: 8px 10px; }
+.custom-quote-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+  overscroll-behavior: contain;
+}
+.custom-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.custom-emoji { flex-shrink: 0; font-size: 18px; }
+.custom-text { flex: 1; font-size: 13px; line-height: 1.6; }
+.custom-empty {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 12px 0;
+}
+.custom-close { text-align: center; }
+
 /* ===== Switch ===== */
 .switch { position: relative; width: 50px; height: 29px; }
 .switch input { opacity: 0; width: 0; height: 0; }

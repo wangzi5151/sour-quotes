@@ -1,5 +1,6 @@
 // Capacitor 原生能力封装，带 Web 降级
 import { Capacitor } from '@capacitor/core'
+import { nextOccurrence, NOTIFICATION_ID_BASE, NOTIFICATION_WINDOW } from './scheduler.js'
 
 export const isNative = Capacitor.isNativePlatform()
 
@@ -25,7 +26,7 @@ async function loadPlugins() {
   }
 }
 
-if (isNative) loadPlugins()
+const pluginsReady = isNative ? loadPlugins() : Promise.resolve()
 
 // ---------- 剪贴板 ----------
 export async function copyText(text) {
@@ -112,6 +113,7 @@ export async function hapticFail() {
 
 // ---------- 本地通知 ----------
 export async function requestNotificationPermission() {
+  await pluginsReady
   if (isNative && LocalNotifications) {
     try {
       const perm = await LocalNotifications.requestPermissions()
@@ -123,16 +125,19 @@ export async function requestNotificationPermission() {
   return true
 }
 
-export async function scheduleDailyNotification(quote) {
-  if (isNative && LocalNotifications) {
+export async function scheduleDailyNotification(quote, hour = 8, minute = 0, at = null, id = NOTIFICATION_ID_BASE) {
+  await pluginsReady
+  if (isNative && LocalNotifications && quote && quote.text) {
     try {
+      const when = at ? new Date(at) : nextOccurrence(new Date(), hour, minute)
+      if (Number.isNaN(when.getTime())) return false
       await LocalNotifications.schedule({
         notifications: [
           {
-            id: 1,
+            id,
             title: '🍋 今日毒鸡汤',
             body: `「${quote.text}」`,
-            schedule: { on: { hour: 8, minute: 0 } },
+            schedule: { at: when, allowWhileIdle: true },
             extra: { type: 'daily' }
           }
         ]
@@ -146,15 +151,44 @@ export async function scheduleDailyNotification(quote) {
 }
 
 export async function cancelDailyNotification() {
+  await pluginsReady
   if (isNative && LocalNotifications) {
     try {
-      await LocalNotifications.cancel({ notifications: [{ id: 1 }] })
+      const notifications = []
+      for (let i = 0; i < NOTIFICATION_WINDOW; i++) {
+        notifications.push({ id: NOTIFICATION_ID_BASE + i })
+      }
+      notifications.push({ id: 1 })
+      await LocalNotifications.cancel({ notifications })
       return true
     } catch {
       return false
     }
   }
   return false
+}
+
+export async function listenNotificationEvents(callback) {
+  await pluginsReady
+  if (isNative && LocalNotifications && typeof callback === 'function') {
+    try {
+      const handler = () => {
+        Promise.resolve(callback()).catch(() => {})
+      }
+      const handles = [
+        await LocalNotifications.addListener('localNotificationReceived', handler),
+        await LocalNotifications.addListener('localNotificationActionPerformed', handler)
+      ]
+      return () => {
+        handles.forEach((handle) => {
+          try { handle.remove() } catch { /* noop */ }
+        })
+      }
+    } catch {
+      return () => {}
+    }
+  }
+  return () => {}
 }
 
 // ---------- 文本朗读 (TTS) ----------
